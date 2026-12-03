@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <TargetExt>.exe</TargetExt>
+    <LangVersion>10.0</LangVersion>
+    <Nullable>annotations</Nullable>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="ControlPlate.bmp" LogicalName="ControlPlate.bmp" />
+    <EmbeddedResource Include="SettingsPlate.bmp" LogicalName="SettingsPlate.bmp" />
+  </ItemGroup>
+</Project>
