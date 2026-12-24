@@ -11,6 +11,10 @@ internal sealed class Preferences
 
 	private readonly Dictionary<string, int> toggleValues = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
+	private readonly HashSet<string> compatKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+	private readonly HashSet<string> peekKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
 	internal string PreferredKey { get; private set; }
 
 	internal string PreferredTitle { get; private set; }
@@ -18,6 +22,8 @@ internal sealed class Preferences
 	internal bool SharedKey { get; private set; }
 
 	internal bool HasProfiles => saved.Count != 0;
+
+	internal int SavedCount => saved.Count;
 
 	internal KeyMap Keys { get; private set; } = new KeyMap();
 
@@ -33,85 +39,129 @@ internal sealed class Preferences
 			return;
 		}
 		string[] array = File.ReadAllLines(file);
-		string[] array2 = array;
-		foreach (string text in array2)
+		foreach (string text in array)
 		{
 			if (text.StartsWith("keys\t") && int.TryParse(text.Substring(5), out var result) && result >= 0 && result <= 3)
 			{
 				Keys = KeyMap.FromLegacy(result);
 			}
 		}
-		array2 = array;
-		for (int i = 0; i < array2.Length; i++)
+		bool isV2Shortcuts = false;
+		foreach (string text in array)
 		{
-			string[] array3 = array2[i].Split(new char[1] { '\t' });
-			if (array3.Length == 2 && array3[0] == "autoApply")
+			if (text == "version\t2")
 			{
-				Keys.AutoApply = array3[1] != "0";
+				isV2Shortcuts = true;
+				break;
 			}
-			else if (array3[0] == "target" && array3.Length == 4)
+		}
+		for (int i = 0; i < array.Length; i++)
+		{
+			string[] parts = array[i].Split('\t');
+			if (parts.Length == 2 && parts[0] == "autoApply")
+			{
+				Keys.AutoApply = parts[1] != "0";
+			}
+			else if (parts.Length == 2 && parts[0] == "closeToTray")
+			{
+				Keys.CloseToTray = parts[1] != "0";
+			}
+			else if (parts.Length == 2 && parts[0] == "startWithWindows")
+			{
+				Keys.StartWithWindows = parts[1] == "1";
+			}
+			else if (parts.Length == 2 && parts[0] == "smoothFade")
+			{
+				Keys.SmoothFade = parts[1] != "0";
+			}
+			else if (parts.Length == 2 && parts[0] == "compat")
+			{
+				try { string ck = Decode(parts[1]); if (ck.Length > 0) compatKeys.Add(ck); } catch (FormatException) { }
+			}
+			else if (parts.Length == 2 && parts[0] == "peek")
+			{
+				try { string pk = Decode(parts[1]); if (pk.Length > 0) peekKeys.Add(pk); } catch (FormatException) { }
+			}
+			else if (parts.Length == 2 && parts[0] == "targetForeground")
+			{
+				Keys.TargetForeground = parts[1] != "0";
+			}
+			else if (parts.Length == 2 && parts[0] == "minOpacity")
+			{
+				if (int.TryParse(parts[1], out var floor) && (floor == 0 || floor == 10 || floor == 15 || floor == 20))
+				{
+					Keys.MinOpacity = floor;
+				}
+			}
+			else if (parts[0] == "target" && parts.Length == 4)
 			{
 				try
 				{
-					string text2 = Decode(array3[1]);
-					string preferredTitle = Decode(array3[2]);
-					if (text2.Length != 0)
+					string k = Decode(parts[1]);
+					string t = Decode(parts[2]);
+					if (k.Length != 0)
 					{
-						PreferredKey = text2;
-						PreferredTitle = preferredTitle;
-						SharedKey = array3[3] == "1";
+						PreferredKey = k;
+						PreferredTitle = t;
+						SharedKey = parts[3] == "1";
 					}
 				}
 				catch (FormatException)
 				{
 				}
 			}
-			else if (array3[0] == "last" && array3.Length == 3)
+			else if (parts[0] == "last" && parts.Length == 3)
 			{
-				if (int.TryParse(array3[2], out var result2) && result2 >= 0 && result2 < 100)
+				if (int.TryParse(parts[2], out var v) && v >= 0 && v < 100)
 				{
 					try
 					{
-						toggleValues[Decode(array3[1])] = result2;
+						toggleValues[Decode(parts[1])] = v;
 					}
 					catch (FormatException)
 					{
 					}
 				}
 			}
-			else if (array3.Length == 2 && array3[0] == "appearance")
+			else if (parts.Length == 2 && parts[0] == "appearance")
 			{
-				Theme = ((array3[1] == "dark") ? WindowTheme.Dark : ((array3[1] == "light") ? WindowTheme.Light : WindowTheme.System));
+				Theme = ((parts[1] == "dark") ? WindowTheme.Dark : ((parts[1] == "light") ? WindowTheme.Light : WindowTheme.System));
 			}
-			else
+			else if (parts[0] == "theme" || parts[0] == "version")
 			{
-				if (array3[0] == "theme")
+				continue;
+			}
+			else if (parts.Length == 2 && parts[0] == "master")
+			{
+				Keys.Master = parts[1] != "0";
+			}
+			else if (parts.Length == 5 && parts[0] == "shortcut")
+			{
+				if (int.TryParse(parts[1], out var idx) && uint.TryParse(parts[3], out var mod) && mod != 0 && mod < 16 && uint.TryParse(parts[4], out var key))
 				{
-					continue;
-				}
-				int result6;
-				if (array3.Length == 2 && array3[0] == "master")
-				{
-					Keys.Master = array3[1] != "0";
-				}
-				else if (array3.Length == 5 && array3[0] == "shortcut")
-				{
-					if (int.TryParse(array3[1], out var result3) && result3 >= 0 && result3 < 7 && uint.TryParse(array3[3], out var result4) && result4 != 0 && result4 < 16 && uint.TryParse(array3[4], out var result5) && ((result3 == 0) ? (result5 == 0) : (KeyMap.KeyName(result5) != null)))
+					int mappedIdx = idx;
+					if (!isV2Shortcuts)
 					{
-						Keys.Enabled[result3] = array3[2] != "0";
-						Keys.Mod[result3] = result4;
-						Keys.Key[result3] = result5;
+						// Map v1 indices (0..3 unchanged, 6->7 Panel; skip old 4/5)
+						if (idx == 6) mappedIdx = (int)ActionId.Panel;
+						else if (idx > 3) continue;
+					}
+					if (mappedIdx >= 0 && mappedIdx < KeyMap.Count && ((mappedIdx == 0) ? (key == 0) : (KeyMap.KeyName(key) != null)))
+					{
+						Keys.Enabled[mappedIdx] = parts[2] != "0";
+						Keys.Mod[mappedIdx] = mod;
+						Keys.Key[mappedIdx] = key;
 					}
 				}
-				else if (array3.Length == 2 && int.TryParse(array3[1], out result6) && !(array3[0] == "keys") && result6 >= 0 && result6 <= 100)
+			}
+			else if (parts.Length == 2 && int.TryParse(parts[1], out var savedVal) && parts[0] != "keys" && savedVal >= 0 && savedVal <= 100)
+			{
+				try
 				{
-					try
-					{
-						saved[Encoding.UTF8.GetString(Convert.FromBase64String(array3[0]))] = result6;
-					}
-					catch (FormatException)
-					{
-					}
+					saved[Encoding.UTF8.GetString(Convert.FromBase64String(parts[0]))] = savedVal;
+				}
+				catch (FormatException)
+				{
 				}
 			}
 		}
@@ -137,7 +187,7 @@ internal sealed class Preferences
 
 	internal void Select(string key, string title, bool shared)
 	{
-		if (!(PreferredKey == key) || !(PreferredTitle == title) || SharedKey != shared)
+		if (PreferredKey != key || PreferredTitle != title || SharedKey != shared)
 		{
 			PreferredKey = key;
 			PreferredTitle = title;
@@ -179,6 +229,36 @@ internal sealed class Preferences
 	{
 		Keys = map;
 		Dirty = true;
+	}
+
+	internal void ClearProfiles()
+	{
+		if (saved.Count > 0 || toggleValues.Count > 0 || compatKeys.Count > 0 || peekKeys.Count > 0)
+		{
+			saved.Clear();
+			toggleValues.Clear();
+			compatKeys.Clear();
+			peekKeys.Clear();
+			Dirty = true;
+		}
+	}
+
+	internal bool IsCompat(string key) => key != null && compatKeys.Contains(key);
+
+	internal void SetCompat(string key, bool enable)
+	{
+		if (key == null) return;
+		bool changed = enable ? compatKeys.Add(key) : compatKeys.Remove(key);
+		if (changed) Dirty = true;
+	}
+
+	internal bool IsPeek(string key) => key != null && peekKeys.Contains(key);
+
+	internal void SetPeek(string key, bool enable)
+	{
+		if (key == null) return;
+		bool changed = enable ? peekKeys.Add(key) : peekKeys.Remove(key);
+		if (changed) Dirty = true;
 	}
 
 	internal void Set(string key, int? p)
@@ -226,20 +306,19 @@ internal sealed class Preferences
 			return;
 		}
 		Directory.CreateDirectory(Path.GetDirectoryName(file));
-		List<string> list = new List<string> { "master\t" + (int)(Keys.Master ? 1 : 0) };
-		list.Add((!Keys.AutoApply) ? "autoApply\t0" : "autoApply\t1");
-		List<string> list2 = list;
-		string text;
-		if (Theme == WindowTheme.Dark)
+		List<string> list = new List<string>
 		{
-			text = "dark";
-		}
-		else
-		{
-			text = ((Theme == WindowTheme.Light) ? "light" : "system");
-		}
-		list2.Add("appearance\t" + text);
-		for (int i = 0; i < 7; i++)
+			"version\t2",
+			"master\t" + (Keys.Master ? "1" : "0"),
+			"autoApply\t" + (Keys.AutoApply ? "1" : "0"),
+			"closeToTray\t" + (Keys.CloseToTray ? "1" : "0"),
+			"startWithWindows\t" + (Keys.StartWithWindows ? "1" : "0"),
+			"smoothFade\t" + (Keys.SmoothFade ? "1" : "0"),
+			"targetForeground\t" + (Keys.TargetForeground ? "1" : "0"),
+			"minOpacity\t" + Keys.MinOpacity,
+			"appearance\t" + (Theme == WindowTheme.Dark ? "dark" : (Theme == WindowTheme.Light ? "light" : "system"))
+		};
+		for (int i = 0; i < KeyMap.Count; i++)
 		{
 			list.Add(string.Join("\t", new object[5]
 			{
@@ -264,19 +343,27 @@ internal sealed class Preferences
 		{
 			list.Add("last\t" + Encode(toggleValue.Key) + "\t" + toggleValue.Value);
 		}
+		foreach (string ck in compatKeys)
+		{
+			list.Add("compat\t" + Encode(ck));
+		}
+		foreach (string pk in peekKeys)
+		{
+			list.Add("peek\t" + Encode(pk));
+		}
 		foreach (KeyValuePair<string, int> item in saved)
 		{
 			list.Add(Convert.ToBase64String(Encoding.UTF8.GetBytes(item.Key)) + "\t" + item.Value);
 		}
-		string text2 = file + ".tmp";
-		File.WriteAllLines(text2, list);
+		string tmp = file + ".tmp";
+		File.WriteAllLines(tmp, list);
 		if (File.Exists(file))
 		{
-			File.Replace(text2, file, null);
+			File.Replace(tmp, file, null);
 		}
 		else
 		{
-			File.Move(text2, file);
+			File.Move(tmp, file);
 		}
 		Dirty = false;
 	}

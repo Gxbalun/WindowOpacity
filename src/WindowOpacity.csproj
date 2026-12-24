@@ -9,8 +9,4 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
-  <ItemGroup>
-    <EmbeddedResource Include="ControlPlate.bmp" LogicalName="ControlPlate.bmp" />
-    <EmbeddedResource Include="SettingsPlate.bmp" LogicalName="SettingsPlate.bmp" />
-  </ItemGroup>
 </Project>

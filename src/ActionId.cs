@@ -4,7 +4,8 @@ internal enum ActionId
 	Toggle,
 	Increase,
 	Decrease,
-	Restore,
-	Previous,
+	Topmost,
+	ClickThrough,
+	RestoreAll,
 	Panel
 }
